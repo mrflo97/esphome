@@ -602,3 +602,27 @@ def test_border_router_requires_enable_on_boot(
 
     with pytest.raises(cv.Invalid, match="'enable_on_boot: true'"):
         _validate(otbr_config)
+
+
+@pytest.mark.parametrize(
+    ("thread_on_boot", "wifi_on_boot", "valid"),
+    [(True, True, False), (True, False, True), (False, True, True)],
+)
+def test_wifi_and_thread_need_one_disabled_on_boot(
+    set_core_config: SetCoreConfigCallable,
+    otbr_config: ConfigType,
+    full_config: ConfigType,
+    thread_on_boot: bool,
+    wifi_on_boot: bool,
+    valid: bool,
+) -> None:
+    _set_esp32_idf_core(set_core_config)
+    del otbr_config[CONF_BORDER_ROUTER]
+    otbr_config[CONF_ENABLE_ON_BOOT] = thread_on_boot
+    full_config[CONF_WIFI][CONF_ENABLE_ON_BOOT] = wifi_on_boot
+
+    if valid:
+        _run_final_validation(otbr_config, full_config)
+    else:
+        with pytest.raises(cv.Invalid, match="enable_on_boot: false"):
+            _run_final_validation(otbr_config, full_config)
