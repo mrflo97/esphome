@@ -591,3 +591,14 @@ def test_mtd_timeout_minimums_follow_core_options(
     assert (
         get_define_value("ESPHOME_OPENTHREAD_CHILD_SUPERVISION_INTERVAL_MIN") == "129"
     )
+
+
+def test_border_router_requires_enable_on_boot(
+    set_core_config: SetCoreConfigCallable, otbr_config: ConfigType
+) -> None:
+    _set_esp32_idf_core(set_core_config)
+    otbr_config[CONF_USE_ADDRESS] = "test.local"
+    otbr_config[CONF_ENABLE_ON_BOOT] = False
+
+    with pytest.raises(cv.Invalid, match="'enable_on_boot: true'"):
+        _validate(otbr_config)

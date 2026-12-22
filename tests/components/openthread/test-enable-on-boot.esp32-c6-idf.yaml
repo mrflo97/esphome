@@ -1,0 +1,11 @@
+packages:
+  openthread: !include common.yaml
+
+openthread:
+  enable_on_boot: false
+  tlv: 0E080000000000010000
+
+esphome:
+  on_boot:
+    then:
+      - openthread.enable:

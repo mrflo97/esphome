@@ -42,7 +42,7 @@ ESPHOME_LOG_TAG(TAG, "openthread");
 
 namespace esphome::openthread {
 
-void OpenThreadComponent::setup() {
+void OpenThreadComponent::start_() {
 #ifdef USE_OPENTHREAD_BORDER_ROUTER
   esp_netif_t *netif = backbone_netif();
   if (netif == nullptr) {

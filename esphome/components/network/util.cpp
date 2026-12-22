@@ -77,6 +77,14 @@ bool is_disabled() {
     disabled = true;
   }
 #endif
+
+#if defined(USE_OPENTHREAD) && !defined(USE_OPENTHREAD_BORDER_ROUTER)
+  if (openthread::global_openthread_component != nullptr) {
+    if (openthread::global_openthread_component->is_enabled())
+      return false;
+    disabled = true;
+  }
+#endif
   return disabled;
 }
 
