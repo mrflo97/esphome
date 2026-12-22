@@ -14,6 +14,9 @@
 #include <cstring>
 #include <utility>
 
+#if defined(USE_WIFI) && !defined(USE_OPENTHREAD_BORDER_ROUTER)
+#include "esphome/components/wifi/wifi_component.h"
+#endif
 #include "esphome/core/application.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
@@ -36,10 +39,21 @@ OpenThreadComponent::OpenThreadComponent(uint32_t rcp_baud_rate, uint8_t rcp_rx_
 #endif
 
 void OpenThreadComponent::setup() {
-  if (this->enable_on_boot_) {
-    this->enabled_ = true;
-    this->start_();
+  if (this->enable_on_boot_)
+    this->try_start_();
+}
+
+bool OpenThreadComponent::try_start_() {
+#if defined(USE_WIFI) && !defined(USE_OPENTHREAD_BORDER_ROUTER)
+  // They share one radio and coexistence is only set up for a border router
+  if (!wifi::global_wifi_component->is_disabled()) {
+    ESP_LOGE(TAG, "Not starting: Wi-Fi is enabled");
+    return false;
   }
+#endif
+  this->enabled_ = true;
+  this->start_();
+  return true;
 }
 
 void OpenThreadComponent::enable() {
@@ -48,10 +62,8 @@ void OpenThreadComponent::enable() {
     this->enable_on_boot_ = true;
     return;
   }
-  if (this->enabled_)
+  if (this->enabled_ || !this->try_start_())
     return;
-  this->enabled_ = true;
-  this->start_();
 #ifdef USE_OPENTHREAD_SRP
   // Otherwise its own setup() is still to come
   if (this->srp_->is_ready())

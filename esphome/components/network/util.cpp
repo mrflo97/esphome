@@ -115,6 +115,11 @@ const char *get_use_address_to(std::span<char, USE_ADDRESS_BUFFER_SIZE> buf) {
 }
 
 network::IPAddresses get_ip_addresses() {
+#if defined(USE_OPENTHREAD) && !defined(USE_OPENTHREAD_BORDER_ROUTER) && defined(USE_WIFI)
+  // Only one of the two runs; a disabled Wi-Fi has no addresses to report
+  if (openthread::global_openthread_component != nullptr && openthread::global_openthread_component->is_enabled())
+    return openthread::global_openthread_component->get_ip_addresses();
+#endif
   // With a wifi-first network: priority: list, prefer wifi while it has a valid IP;
   // otherwise fall through to the fixed ethernet-first order below. Selection based
   // on the runtime-active interface is a planned follow-up.

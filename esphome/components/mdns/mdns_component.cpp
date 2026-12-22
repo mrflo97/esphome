@@ -17,6 +17,9 @@
 #ifdef USE_API
 #include "esphome/components/api/api_server.h"
 #endif
+#if defined(USE_WIFI) && defined(USE_OPENTHREAD_SRP)
+#include "esphome/components/openthread/openthread.h"
+#endif
 #ifdef USE_DASHBOARD_IMPORT
 #include "esphome/components/dashboard_import/dashboard_import.h"
 #endif
@@ -223,6 +226,11 @@ void MDNSComponent::compile_records_(StaticVector<MDNSService, MDNS_SERVICE_COUN
     // services is services_ here, which never reallocates
     this->network_record_ = &txt_records.back();
 #endif
+#elif defined(USE_WIFI) && defined(USE_OPENTHREAD_SRP)
+    MDNS_STATIC_CONST_CHAR(NETWORK_WIFI, "wifi");
+    MDNS_STATIC_CONST_CHAR(NETWORK_THREAD, "thread");
+    const bool thread = openthread::global_openthread_component->is_enabled();
+    txt_records.push_back({MDNS_STR(TXT_NETWORK), MDNS_STR(thread ? NETWORK_THREAD : NETWORK_WIFI)});
 #elif defined(USE_WIFI)
     MDNS_STATIC_CONST_CHAR(NETWORK_WIFI, "wifi");
     txt_records.push_back({MDNS_STR(TXT_NETWORK), MDNS_STR(NETWORK_WIFI)});

@@ -77,6 +77,9 @@ class OpenThreadComponent final : public Component {
 #ifdef USE_OPENTHREAD_BORDER_ROUTER
     // After every network interface, whichever order network.priority gives them: the backbone netif has to exist
     return setup_priority::BEFORE_CONNECTION;
+#elif defined(USE_WIFI)
+    // After Wi-Fi, so try_start_() sees whether Wi-Fi took the radio
+    return setup_priority::WIFI - 1.0f;
 #else
     return setup_priority::WIFI;
 #endif
@@ -123,6 +126,8 @@ class OpenThreadComponent final : public Component {
 #endif
 
  protected:
+  /// Start the stack, unless Wi-Fi is using the radio.
+  bool try_start_();
   /// Platform-specific: bring the stack up.
   void start_();
   /** Apply link mode, poll period, and the derived child timeout / supervision settings.
@@ -166,9 +171,6 @@ class OpenThreadComponent final : public Component {
   std::atomic<bool> connected_{false};
   bool enable_on_boot_{true};
   bool enabled_{false};
-#ifdef USE_OPENTHREAD_CONNECT_STATE_LISTENERS
-  bool delivered_connected_{false};
-#endif
 #ifdef USE_ESP32
   std::atomic<bool> task_exited_{false};
 #endif

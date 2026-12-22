@@ -7,12 +7,21 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "mdns_component.h"
+#ifdef USE_OPENTHREAD_SRP
+#include "esphome/components/openthread/openthread.h"
+#endif
 
 namespace esphome::mdns {
 
 ESPHOME_LOG_TAG(TAG, "mdns");
 
-#ifndef USE_OPENTHREAD_SRP
+// The SRP client registers the services with the Thread network. With Wi-Fi in the image too, the
+// interface that runs decides at boot; otherwise the unused path is not compiled in.
+#if !defined(USE_OPENTHREAD_SRP) || defined(USE_WIFI)
+#define USE_MDNS_RESPONDER
+#endif
+
+#ifdef USE_MDNS_RESPONDER
 static esp_err_t add_service(const MDNSService &service) {
   // Stack buffer for up to 16 txt records, heap fallback for more
   SmallBufferWithHeapFallback<16, mdns_txt_item_t> txt_records(service.txt_records.size());
@@ -30,10 +39,13 @@ static esp_err_t add_service(const MDNSService &service) {
 #endif
 
 static void register_esp32(MDNSComponent *comp, StaticVector<MDNSService, MDNS_SERVICE_COUNT> &services) {
-#ifdef USE_OPENTHREAD_SRP
   // OpenThread handles service registration via SRP client
   // Services are compiled by MDNSComponent::compile_records_() and consumed by OpenThreadSrpComponent
-#else
+#ifdef USE_MDNS_RESPONDER
+#ifdef USE_OPENTHREAD_SRP
+  if (openthread::global_openthread_component->is_enabled())
+    return;
+#endif
   esp_err_t err = mdns_init();
   if (err != ESP_OK) {
     ESP_LOGW(TAG, "Init failed: %s", esp_err_to_name(err));
@@ -110,7 +122,11 @@ void MDNSComponent::setup() {
 }
 
 void MDNSComponent::on_shutdown() {
-#ifndef USE_OPENTHREAD_SRP
+#ifdef USE_MDNS_RESPONDER
+#ifdef USE_OPENTHREAD_SRP
+  if (openthread::global_openthread_component == nullptr || openthread::global_openthread_component->is_enabled())
+    return;
+#endif
   mdns_free();
   delay(40);  // Allow the mdns packets announcing service removal to be sent
 #endif

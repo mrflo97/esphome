@@ -548,9 +548,15 @@ def _final_validate(config: ConfigType) -> ConfigType:
 
     wifi_config = full_config.get(CONF_WIFI)
     if CONF_BORDER_ROUTER not in config:
-        if wifi_config is not None:
+        # One radio, no coexistence: both can be in the image, but only one may run per boot
+        if (
+            wifi_config is not None
+            and config[CONF_ENABLE_ON_BOOT]
+            and wifi_config[CONF_ENABLE_ON_BOOT]
+        ):
             raise cv.Invalid(
-                "OpenThread can only be used with Wi-Fi when 'border_router:' is configured."
+                "OpenThread and Wi-Fi cannot run at the same time without 'border_router:'. "
+                "Set 'enable_on_boot: false' on one of them."
             )
     else:
         if wifi_config is not None and CONF_AP in wifi_config:
