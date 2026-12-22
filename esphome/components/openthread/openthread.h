@@ -26,6 +26,9 @@
 namespace esphome::openthread {
 
 class InstanceLock;
+#ifdef USE_OPENTHREAD_SRP
+class OpenThreadSrpComponent;
+#endif
 
 enum class TeardownStage : uint8_t {
   TEARDOWN_STAGE_NOT_STARTED = 0,
@@ -79,6 +82,15 @@ class OpenThreadComponent final : public Component {
 #endif
   }
 
+  void set_enable_on_boot(bool enable_on_boot) { this->enable_on_boot_ = enable_on_boot; }
+  /// True once Thread was started, on boot or by enable().
+  bool is_enabled() const { return this->enabled_; }
+  /// Start Thread if enable_on_boot kept it off; no-op once started.
+  void enable();
+#ifdef USE_OPENTHREAD_SRP
+  void set_srp(OpenThreadSrpComponent *srp) { this->srp_ = srp; }
+#endif
+
   bool is_connected() const { return this->connected_; }
   /// Returns true once the OpenThread stack is initialized and the OT lock is usable.
   bool is_lock_initialized() const { return this->lock_initialized_; }
@@ -111,6 +123,8 @@ class OpenThreadComponent final : public Component {
 #endif
 
  protected:
+  /// Platform-specific: bring the stack up.
+  void start_();
   /** Apply link mode, poll period, and the derived child timeout / supervision settings.
    * Callers running outside the OpenThread task must hold InstanceLock.
    */
@@ -141,6 +155,7 @@ class OpenThreadComponent final : public Component {
   int openthread_stop_();
 #ifdef USE_OPENTHREAD_SRP
   void (*factory_reset_external_callback_)(){nullptr};
+  OpenThreadSrpComponent *srp_{nullptr};
 #endif
 #if CONFIG_OPENTHREAD_MTD
   uint32_t poll_period_{0};
@@ -149,6 +164,11 @@ class OpenThreadComponent final : public Component {
   std::atomic<bool> lock_initialized_{false};
   std::atomic<TeardownStage> teardown_stage_{TeardownStage::TEARDOWN_STAGE_NOT_STARTED};
   std::atomic<bool> connected_{false};
+  bool enable_on_boot_{true};
+  bool enabled_{false};
+#ifdef USE_OPENTHREAD_CONNECT_STATE_LISTENERS
+  bool delivered_connected_{false};
+#endif
 #ifdef USE_ESP32
   std::atomic<bool> task_exited_{false};
 #endif
@@ -190,6 +210,8 @@ class OpenThreadSrpComponent final : public Component {
   // This has to run after the mdns component or else no services are available to advertise
   float get_setup_priority() const override { return this->mdns_->get_setup_priority() - 1.0f; }
   void setup() override;
+  /// Register the mDNS services with the SRP client; waits for the OpenThread stack.
+  void start();
   static void srp_callback(otError err, const otSrpClientHostInfo *host_info, const otSrpClientService *services,
                            const otSrpClientService *removed_services, void *context);
   static void srp_start_callback(const otSockAddr *server_socket_address, void *context);

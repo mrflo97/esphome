@@ -35,8 +35,35 @@ OpenThreadComponent::OpenThreadComponent(uint32_t rcp_baud_rate, uint8_t rcp_rx_
 }
 #endif
 
+void OpenThreadComponent::setup() {
+  if (this->enable_on_boot_) {
+    this->enabled_ = true;
+    this->start_();
+  }
+}
+
+void OpenThreadComponent::enable() {
+  if (!this->is_ready()) {
+    // Before setup(), e.g. from an early on_boot, or failed
+    this->enable_on_boot_ = true;
+    return;
+  }
+  if (this->enabled_)
+    return;
+  this->enabled_ = true;
+  this->start_();
+#ifdef USE_OPENTHREAD_SRP
+  // Otherwise its own setup() is still to come
+  if (this->srp_->is_ready())
+    this->srp_->start();
+#endif
+}
+
 void OpenThreadComponent::dump_config() {
-  ESP_LOGCONFIG(TAG, "Open Thread:");
+  ESP_LOGCONFIG(TAG,
+                "Open Thread:\n"
+                "  Enabled: %s",
+                YESNO(this->enabled_));
 #if CONFIG_OPENTHREAD_FTD
   ESP_LOGCONFIG(TAG, "  Device Type: FTD");
 #elif CONFIG_OPENTHREAD_MTD
@@ -88,8 +115,7 @@ void OpenThreadComponent::on_state_changed(otChangedFlags flags, void *context) 
 
 // Gets the off-mesh routable address
 std::optional<otIp6Address> OpenThreadComponent::get_omr_address() {
-  // A failed setup never creates the lock, and acquire() would abort waiting for it
-  if (this->is_failed())
+  if (this->is_failed() || !this->enabled_)
     return {};
   InstanceLock lock = InstanceLock::acquire();
   return this->get_omr_address_(lock);
@@ -156,6 +182,11 @@ void OpenThreadSrpComponent::srp_factory_reset_callback(otError err, const otSrp
 }
 
 void OpenThreadSrpComponent::setup() {
+  if (global_openthread_component->is_enabled())
+    this->start();
+}
+
+void OpenThreadSrpComponent::start() {
   // A start-up failure on the OpenThread task reaches the component as a deferred mark_failed();
   // the task itself may already be gone, and acquire() would abort instead of waiting
   if (global_openthread_component->is_failed()
@@ -274,6 +305,8 @@ void *OpenThreadSrpComponent::pool_alloc_(size_t size) {
 #endif
 
 bool OpenThreadComponent::teardown() {
+  if (!this->enabled_)
+    return true;
   // A setup() failure marks the stage complete itself; a failure with the task running, such as a
   // border router that did not come up or an RCP that stays silent, still needs the stop below
   switch (this->teardown_stage_) {
@@ -334,7 +367,7 @@ void OpenThreadComponent::on_factory_reset(void (*callback)()) {
   // Nothing registered with an SRP server to remove first
   callback();
 #else
-  if (this->is_failed()) {
+  if (this->is_failed() || !this->enabled_) {
     // No SRP registration to remove; reset right away
     callback();
     return;

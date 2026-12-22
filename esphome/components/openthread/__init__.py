@@ -393,6 +393,8 @@ def _validate(config: ConfigType) -> ConfigType:
                 ) from None
     if CONF_BORDER_ROUTER in config and device_type != "FTD":
         raise cv.Invalid("OpenThread Border Router requires 'device_type: FTD'.")
+    if CONF_BORDER_ROUTER in config and not config[CONF_ENABLE_ON_BOOT]:
+        raise cv.Invalid("OpenThread Border Router requires 'enable_on_boot: true'.")
 
     return config
 
@@ -514,6 +516,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_DEVICE_TYPE, default="FTD"): cv.one_of(
                 *DEVICE_TYPES, upper=True
             ),
+            cv.Optional(CONF_ENABLE_ON_BOOT, default=True): cv.boolean,
             cv.Optional(CONF_FORCE_DATASET): cv.boolean,
             cv.Optional(CONF_TLV): cv.sensitive(
                 cv.All(cv.string_strict, _validate_tlv_hex)
@@ -668,11 +671,15 @@ async def to_code(config: ConfigType) -> None:
     if ethernet_backbone:
         await ethernet.register_connect_state_listener(ot)
     cg.add_optional(ot.set_poll_period, config.get(CONF_POLL_PERIOD))
+    # enable_on_boot defaults to true in C++ - only set if false
+    if not config[CONF_ENABLE_ON_BOOT]:
+        cg.add(ot.set_enable_on_boot(False))
 
     if not border_router:
         mdns_component = await cg.get_variable(config[CONF_MDNS_ID])
         srp = cg.new_Pvariable(config[CONF_SRP_ID])
         cg.add(srp.set_mdns(mdns_component))
+        cg.add(ot.set_srp(srp))
         await cg.register_component(srp, config)
 
     cg.add_optional(ot.set_output_power, config.get(CONF_OUTPUT_POWER))
@@ -695,6 +702,12 @@ async def to_code(config: ConfigType) -> None:
 
 
 # Actions
+automation.register_apply_action(
+    "openthread.enable",
+    automation.maybe_simple_id({cv.GenerateID(): cv.use_id(OpenThreadComponent)}),
+    automation.ApplyCall("enable()"),
+)
+
 POLL_PERIOD_ACTION_SCHEMA = automation.maybe_conf(
     CONF_POLL_PERIOD,
     cv.Schema(
